@@ -39,6 +39,15 @@ logs/
 CLAUDE.md
 .claude/codebase_index.md
 .claude/settings.local.json
+.claude/settings.local_*.json
+
+# Local-model (LM Studio) switch for Claude Code — machine-specific, not for the public repo
+.claude/LOCAL_MODELS_ON
+.claude/UNDO_LOCAL_MODEL.txt
+.claude/claude-local.sh
+.claude/claude-router-wrapper.sh
+.claude/lmstudio_proxy.py
+.claude/local-models.sh
 
 # Local experiments (multi-GB DuckDB replicas)
 sandbox/

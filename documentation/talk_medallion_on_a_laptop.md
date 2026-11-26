@@ -69,7 +69,7 @@ columns).
 flowchart LR
     subgraph DUCK["DuckDB engine"]
         B["Bronze<br/>views over raw JSON"] -->|dbt| S["Silver<br/>SCD2 + hash CDC"]
-        S -->|dbt| G["Gold<br/>star-schema views"]
+        S -->|dbt| G["Gold<br/>star-schema tables"]
     end
     DDD["Danish Parliament<br/>OData API"] -->|dlt| B
     RFAM["Rfam<br/>MySQL DB"] -->|dlt| B

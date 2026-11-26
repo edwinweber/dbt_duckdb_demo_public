@@ -89,7 +89,10 @@ models:
       +database: "{{ 'ducklake_catalog' if env_var('SILVER_STORAGE_FORMAT', 'duckdb') == 'ducklake' else env_var('DUCKDB_DATABASE', 'danish_democracy_data') }}"
     gold:
       +schema: gold
-      +materialized: view
+      # Tables in the .duckdb file: Metabase queries then read one native table
+      # instead of scanning every DuckLake Silver parquet file through a view.
+      # The *_cv "current version" models override this to view (see their config).
+      +materialized: table
       +tags: ['gold']
     data_engineering:
       +schema: data_engineering

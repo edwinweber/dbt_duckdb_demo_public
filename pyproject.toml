@@ -22,7 +22,7 @@ dependencies = [
     # dbt-duckdb 1.11 targets dbt-core 1.11 but is compatible with 1.12.
     "dbt-core>=1.12.6,<1.13",
     "dbt-duckdb>=1.11.1,<2",
-    "duckdb>=2.0.0,<3",
+    "duckdb>=2.0.1,<3",
     # DuckDB 2.0 needs numpy for Python UDFs (the server-side ducklake_sweep_current_temp).
     "numpy>=2.5.4",
 

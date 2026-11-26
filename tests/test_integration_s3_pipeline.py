@@ -243,7 +243,7 @@ def test_s3_duckdb_reads_json_from_s3(bronze_ndjson_in_s3, duckdb_with_s3):
 
 def test_s3_write_deltalake_and_read_back(duckdb_with_s3):
     """write_deltalake() must write to RustFS and DeltaTable() must read the result back."""
-    arrow_table = duckdb_with_s3.execute(
+    arrow_table = duckdb_with_s3.sql(
         "SELECT 1 AS id, 'Alice' AS name UNION ALL SELECT 2, 'Bob'"
     ).to_arrow_table()
     delta_path = f"s3://{_DELTA_BUCKET}/Files/Silver/test_roundtrip/"
@@ -251,7 +251,7 @@ def test_s3_write_deltalake_and_read_back(duckdb_with_s3):
 
     write_deltalake(delta_path, arrow_table, mode="overwrite", storage_options=opts)
 
-    result = DeltaTable(delta_path, storage_options=opts).to_pyarrow_table()
+    result = DeltaTable(delta_path, storage_options=opts).to_pyarrow_dataset().to_table()
     assert result.num_rows == 2
     assert set(result.column("name").to_pylist()) == {"Alice", "Bob"}
 
@@ -276,13 +276,13 @@ def test_s3_full_pipeline_bronze_to_silver_to_delta(bronze_ndjson_in_s3, duckdb_
     a Delta Lake table on S3, and the Delta table reads back with the correct row count."""
     _run_cdc_sql_from_s3(duckdb_with_s3, bronze_ndjson_in_s3)
 
-    arrow_table = duckdb_with_s3.execute("SELECT * FROM main_silver.silver_item").to_arrow_table()
+    arrow_table = duckdb_with_s3.sql("SELECT * FROM main_silver.silver_item").to_arrow_table()
     delta_path = f"s3://{_DELTA_BUCKET}/Files/Silver/silver_item/"
     opts = _delta_storage_opts()
 
     write_deltalake(delta_path, arrow_table, mode="overwrite", storage_options=opts)
 
-    result = DeltaTable(delta_path, storage_options=opts).to_pyarrow_table()
+    result = DeltaTable(delta_path, storage_options=opts).to_pyarrow_dataset().to_table()
     assert result.num_rows == 4
 
 
@@ -290,7 +290,7 @@ def test_s3_incremental_export_no_duplicates(bronze_ndjson_in_s3, duckdb_with_s3
     """Second export of the same Silver data must find 0 new rows (pk + LKHS_date_valid_from dedup)."""
     _run_cdc_sql_from_s3(duckdb_with_s3, bronze_ndjson_in_s3)
 
-    arrow_table = duckdb_with_s3.execute("SELECT * FROM main_silver.silver_item").to_arrow_table()
+    arrow_table = duckdb_with_s3.sql("SELECT * FROM main_silver.silver_item").to_arrow_table()
     delta_path = f"s3://{_DELTA_BUCKET}/Files/Silver/silver_item_dedup/"
     opts = _delta_storage_opts()
 
@@ -298,10 +298,10 @@ def test_s3_incremental_export_no_duplicates(bronze_ndjson_in_s3, duckdb_with_s3
     write_deltalake(delta_path, arrow_table, mode="overwrite", storage_options=opts)
 
     # Incremental: anti-join to find rows not already in the target
-    existing = DeltaTable(delta_path, storage_options=opts).to_pyarrow_table()
+    existing = DeltaTable(delta_path, storage_options=opts).to_pyarrow_dataset().to_table()
     duckdb_with_s3.register("target_table", existing)
 
-    new_rows = duckdb_with_s3.execute("""
+    new_rows = duckdb_with_s3.sql("""
         SELECT src.*
         FROM   main_silver.silver_item src
         LEFT JOIN target_table tgt

@@ -9,7 +9,7 @@
 #      from before the quack server) and checks that no other process has them open.
 #   2. Backs up the main .duckdb file, the DuckLake catalog (ducklake mode) and the
 #      Azure secret file to a timestamped directory, with SHA-256 checksums.
-#   3. Creates a throw-away venv with duckdb==2.0.0 and copies each file into a new
+#   3. Creates a throw-away venv with duckdb==2.0.1 and copies each file into a new
 #      file in the 2.0 format (COPY FROM DATABASE), next to the original.
 #   4. Verifies the copies against the originals: same tables and row counts, same
 #      views, DuckLake tables read through the extension, every view binds.
@@ -37,7 +37,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 ENV_FILE="$PROJECT_DIR/.env"
-DUCKDB_VERSION="2.0.0"
+DUCKDB_VERSION="2.0.1"
 
 DRY_RUN=0
 ASSUME_YES=0

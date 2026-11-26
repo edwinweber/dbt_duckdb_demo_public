@@ -81,7 +81,7 @@ the raw file. Silver can be replayed from Bronze and its archive (ADR-13), and
 Gold re-run without touching Silver.
 
 **Given up.** More models (generated, see ADR-8). Silver keeps every version of
-every row. Gold is views, so each query recomputes its joins; fine for
+every row. Gold dimensions and facts are DuckDB tables rebuilt on each dbt run (the `_cv` current-version models stay views over them), so Metabase never scans DuckLake parquet files; the cost is that Gold is only as fresh as the last run. Fine for
 dashboards, not for low-latency serving.
 
 **Schema evolution.** New source columns flow through: `read_json_auto` with
@@ -474,7 +474,7 @@ Versions are pinned as ranges in [`pyproject.toml`](../pyproject.toml).
 | `requests` | OData pagination loop (follows `odata.nextLink`, 30 s timeout) |
 | `sqlalchemy` + `pymysql` | Rfam extraction: streamed queries with bound parameters; pure-Python driver, no C build in the image |
 | `python-dotenv` | Loads `.env` before configuration is read |
-| `duckdb` | The query engine (ADR-1); pinned `>=2.0.0,<3` |
+| `duckdb` | The query engine (ADR-1); pinned `>=2.0.1,<3` |
 | `deltalake` + `pyarrow` | Writes Delta tables; Arrow is the zero-copy hand-off from DuckDB (ADR-7) |
 | `azure-identity` + `azure-storage-file-datalake` | OneLake export only: service-principal token for `deltalake`, and the Fabric capacity pause/resume CLI. Imported lazily |
 | `dagster`, `dagster-webserver`, `dagster-dbt` | Orchestration and UI (`[dagster]` extra); `dagster-dbt` drives the dbt binary in CLI mode |

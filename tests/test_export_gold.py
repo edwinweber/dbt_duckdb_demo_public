@@ -185,7 +185,7 @@ def test_gold_export_ducklake_mode_resolves_silver_refs(tmp_path):
             connection.close()
 
     assert rows == 2
-    assert DeltaTable(path).to_pyarrow_table().num_rows == 2
+    assert DeltaTable(path).to_pyarrow_dataset().to_table().num_rows == 2
 
 
 # ── History pruning ───────────────────────────────────────────────────────────

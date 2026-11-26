@@ -102,14 +102,15 @@ def open_server_session() -> duckdb.DuckDBPyConnection:
     """Connection whose statements run on the DuckDB server (``CONNECT`` mode).
 
     Used for DuckLake maintenance (``ducklake_expire_snapshots`` and friends).
-    Without a quack server (CI, local runs) this is :func:`open_export_connection`.
+    Without a quack server (CI, local runs) this is :func:`open_export_connection`
+    opened read-write, because maintenance modifies the DuckLake catalog.
     """
     if get_variables_from_env.QUACK_SERVER_HOST:
         return _open_quack_connection(connect=True)
-    return open_export_connection()
+    return open_export_connection(ducklake_read_only=False)
 
 
-def open_export_connection() -> duckdb.DuckDBPyConnection:
+def open_export_connection(ducklake_read_only: bool = True) -> duckdb.DuckDBPyConnection:
     """Open the DuckDB connection used by the Silver/Gold Delta exports.
 
     When ``QUACK_SERVER_HOST`` is set (Docker deployment) this returns a quack
@@ -119,13 +120,16 @@ def open_export_connection() -> duckdb.DuckDBPyConnection:
     Otherwise (CI, local runs) this opens the main DuckDB file read-only.  In
     DuckLake mode it additionally attaches the DuckLake catalog read-only as
     ``ducklake_catalog``.  When ``DUCKLAKE_DATA_PATH`` starts with ``s3://``,
-    an S3 secret is created before the ATTACH.
+    an S3 secret is created before the ATTACH.  ``ducklake_read_only=False``
+    opens the main file and attaches the catalog read-write (used by
+    maintenance, see :func:`open_server_session`); a catalog attached inside a
+    read-only database is read-only too, so both must be writable.
     """
     if get_variables_from_env.QUACK_SERVER_HOST:
         return _open_quack_connection(connect=False)
 
     db_path = get_variables_from_env.DUCKDB_DATABASE_LOCATION
-    connection = duckdb.connect(db_path, read_only=True)
+    connection = duckdb.connect(db_path, read_only=ducklake_read_only)
     # S3 secret is needed when:
     #   - DuckLake data path is on S3 (delta_scan reads from ducklake_catalog), or
     #   - STORAGE_TARGET=s3 (Silver export uses delta_scan on the s3:// export target).
@@ -146,8 +150,10 @@ def open_export_connection() -> duckdb.DuckDBPyConnection:
             _configure_s3_secret(connection)
         catalog_safe = catalog.replace("'", "''")
         data_path_safe = data_path.replace("'", "''")
+        read_only_opt = ", READ_ONLY" if ducklake_read_only else ""
         connection.execute(
-            f"ATTACH 'ducklake:{catalog_safe}' AS ducklake_catalog (DATA_PATH '{data_path_safe}', READ_ONLY)"
+            f"ATTACH 'ducklake:{catalog_safe}' AS ducklake_catalog "
+            f"(DATA_PATH '{data_path_safe}'{read_only_opt})"
         )
     elif storage_target == "s3":
         # Not DuckLake, but delta_scan needs S3 access for the export target.

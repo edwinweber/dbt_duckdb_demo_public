@@ -2,7 +2,7 @@
 """
 upgrade_duckdb_to_v2_worker.py — copy DuckDB 1.5.x database files to the DuckDB 2.0 format.
 
-Called by upgrade_duckdb_to_v2.sh inside a throw-away venv that has duckdb==2.0.0.
+Called by upgrade_duckdb_to_v2.sh inside a throw-away venv that has duckdb==2.0.1.
 DuckDB 2.0 opens 1.5.x files directly, so one process attaches the old file
 read-only and copies it into a new file (COPY FROM DATABASE), which is written in
 the 2.0 storage format. The originals are never written to.

@@ -64,6 +64,12 @@ services:
     image: ddd-duckdb-server:latest
     container_name: ddd-duckdb-server
     command: ["python", "-m", "ddd_python.ddd_dlt.duckdb_quack_server"]
+    # DuckLake Silver queries open every parquet file of a table; parallel
+    # Metabase cards exceeded the default 1024 limit ("Too many open files").
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     environment:
       <<: *path-overrides
       # dbt seeds are loaded by dbt running server-side (CONNECT mode), so the

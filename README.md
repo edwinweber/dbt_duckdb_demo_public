@@ -3,7 +3,7 @@
 [![CI](https://github.com/edwinweber/dbt_duckdb_demo/actions/workflows/ci.yml/badge.svg)](https://github.com/edwinweber/dbt_duckdb_demo/actions/workflows/ci.yml)
 [![dbt docs](https://img.shields.io/badge/dbt%20docs-lineage-FF694B)](https://edwinweber.github.io/dbt_duckdb_demo/)
 
-![Architecture overview: the Danish Parliament OData API and the Rfam MySQL database are extracted by dlt into Bronze files, transformed by dbt in DuckDB through Bronze views, Silver history tables (DuckDB or DuckLake) and Gold star-schema views, and optionally exported as Delta Lake tables to the local filesystem, S3 or Microsoft Fabric OneLake. Dagster orchestrates; Metabase and Power BI consume.](documentation/assets/architecture-overview.svg)
+![Architecture overview: the Danish Parliament OData API and the Rfam MySQL database are extracted by dlt into Bronze files, transformed by dbt in DuckDB through Bronze views, Silver history tables (DuckDB or DuckLake) and Gold star-schema tables, and optionally exported as Delta Lake tables to the local filesystem, S3 or Microsoft Fabric OneLake. Dagster orchestrates; Metabase and Power BI consume.](documentation/assets/architecture-overview.svg)
 
 **Danish Democracy Data** is a working data pipeline that runs daily on a
 €35/month server, including storage and backups. It extracts open data from the
@@ -64,7 +64,7 @@ host install without Docker, see [Local setup](#local-setup-without-docker).
  │ Bronze   views: read_json_auto over the files                    │
  │ Silver   hash-based CDC → SCD Type 2 tables + _cv views          │
  │          in the .duckdb file or DuckLake (SILVER_STORAGE_FORMAT) │
- │ Gold     star schema views: actor, case, meeting, vote, …        │
+ │ Gold     star schema tables: actor, case, meeting, vote, …        │
  └───────────────┬───────────────────────────────┬──────────────────┘
                  │ via duckdb_server (quack)     │ optional Delta Lake export
                  ▼                               ▼ (STORAGE_TARGET)
@@ -127,7 +127,7 @@ availability. More in [design_decisions.md](documentation/design_decisions.md#th
 | Language | Python ≥ 3.13 |
 | Extraction | dlt ≥ 1.31 |
 | Transformation | dbt-core ≥ 1.12.6 + dbt-duckdb ≥ 1.11.1 + dbt-utils 1.4.1 |
-| Query engine | DuckDB ≥ 2.0.0 |
+| Query engine | DuckDB ≥ 2.0.1 |
 | Single-writer server | `duckdb_quack_server.py` (Docker); all containers connect via quack RPC |
 | Silver storage | DuckDB tables or DuckLake |
 | Orchestration | Dagster ≥ 1.13.27 |

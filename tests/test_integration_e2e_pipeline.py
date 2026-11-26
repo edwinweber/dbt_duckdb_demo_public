@@ -150,14 +150,14 @@ def test_e2e_silver_to_delta_first_load(e2e_fixture):
     conn = duckdb.connect(":memory:")
     _run_cdc_sql(conn, e2e_fixture["source_dir"])
 
-    arrow_table = conn.execute("SELECT * FROM main_silver.silver_item").to_arrow_table()
+    arrow_table = conn.sql("SELECT * FROM main_silver.silver_item").to_arrow_table()
     delta_path = e2e_fixture["delta_dir"]
     os.makedirs(delta_path, exist_ok=True)
 
     write_deltalake(delta_path, arrow_table, mode="overwrite")
 
     dt = DeltaTable(delta_path)
-    assert dt.to_pyarrow_table().num_rows == 4
+    assert dt.to_pyarrow_dataset().to_table().num_rows == 4
     conn.close()
 
 
@@ -166,7 +166,7 @@ def test_e2e_incremental_export_no_duplicates(e2e_fixture):
     conn = duckdb.connect(":memory:")
     _run_cdc_sql(conn, e2e_fixture["source_dir"])
 
-    arrow_table = conn.execute("SELECT * FROM main_silver.silver_item").to_arrow_table()
+    arrow_table = conn.sql("SELECT * FROM main_silver.silver_item").to_arrow_table()
     delta_path = e2e_fixture["delta_dir"]
     os.makedirs(delta_path, exist_ok=True)
 
@@ -175,7 +175,7 @@ def test_e2e_incremental_export_no_duplicates(e2e_fixture):
 
     # Incremental: LEFT JOIN to find new rows
     dt = DeltaTable(delta_path)
-    existing = dt.to_pyarrow_table()
+    existing = dt.to_pyarrow_dataset().to_table()
     conn.register("target_table", existing)
 
     new_rows = conn.execute("""
@@ -196,7 +196,7 @@ def test_e2e_incremental_export_appends_new_rows(e2e_fixture):
     conn = duckdb.connect(":memory:")
     _run_cdc_sql(conn, e2e_fixture["source_dir"])
 
-    arrow_table = conn.execute("SELECT * FROM main_silver.silver_item").to_arrow_table()
+    arrow_table = conn.sql("SELECT * FROM main_silver.silver_item").to_arrow_table()
     delta_path = e2e_fixture["delta_dir"]
     os.makedirs(delta_path, exist_ok=True)
 
@@ -220,7 +220,7 @@ def test_e2e_incremental_export_appends_new_rows(e2e_fixture):
 
     # Incremental export
     dt = DeltaTable(delta_path)
-    existing = dt.to_pyarrow_table()
+    existing = dt.to_pyarrow_dataset().to_table()
     conn2.register("target_table", existing)
 
     new_rows = conn2.execute("""
@@ -239,7 +239,7 @@ def test_e2e_incremental_export_appends_new_rows(e2e_fixture):
 
     # Append and verify total
     write_deltalake(delta_path, new_rows, mode="append", schema_mode="merge")
-    final = DeltaTable(delta_path).to_pyarrow_table()
+    final = DeltaTable(delta_path).to_pyarrow_dataset().to_table()
     assert final.num_rows > 4  # original 4 + new rows
 
     conn.close()

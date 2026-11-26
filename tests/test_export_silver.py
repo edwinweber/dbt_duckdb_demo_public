@@ -96,7 +96,7 @@ def test_incremental_append_finds_new_rows(silver_connection, tmp_path):
         rows = silver_mod.export_single_silver_table(silver_connection, "silver_ddd_aktoer")
 
         assert rows == 1  # only Charlie is new
-        final = DeltaTable(path).to_pyarrow_table()
+        final = DeltaTable(path).to_pyarrow_dataset().to_table()
         assert final.num_rows == 3
         assert set(final.column("id").to_pylist()) == {1, 2, 3}
 
@@ -137,7 +137,7 @@ def test_first_load_creates_table(silver_connection, tmp_path):
 
         assert rows == 3
         assert DeltaTable.is_deltatable(path)
-        assert DeltaTable(path).to_pyarrow_table().num_rows == 3
+        assert DeltaTable(path).to_pyarrow_dataset().to_table().num_rows == 3
 
 
 def test_unexpected_error_is_raised(silver_connection, tmp_path):
@@ -211,7 +211,7 @@ def test_rfam_incremental_append_uses_real_pk(rfam_silver_connection, tmp_path):
         rows = silver_mod.export_single_silver_table(rfam_silver_connection, "silver_rfam_family")
 
         assert rows == 1  # only RF00003 is new
-        final = DeltaTable(path).to_pyarrow_table()
+        final = DeltaTable(path).to_pyarrow_dataset().to_table()
         assert final.num_rows == 3
         assert set(final.column("rfam_acc").to_pylist()) == {"RF00001", "RF00002", "RF00003"}
 
@@ -223,7 +223,7 @@ def test_rfam_first_load_creates_table(rfam_silver_connection, tmp_path):
         rows = silver_mod.export_single_silver_table(rfam_silver_connection, "silver_rfam_family")
 
         assert rows == 3
-        assert DeltaTable(path).to_pyarrow_table().num_rows == 3
+        assert DeltaTable(path).to_pyarrow_dataset().to_table().num_rows == 3
 
 
 # ── S3 storage target ────────────────────────────────────────────────
@@ -377,7 +377,7 @@ def test_ducklake_mode_reads_silver_from_catalog_and_dedups(tmp_path):
 
     assert first == 3
     assert second == 0
-    assert DeltaTable(path).to_pyarrow_table().num_rows == 3
+    assert DeltaTable(path).to_pyarrow_dataset().to_table().num_rows == 3
 
 
 def test_silver_source_database_through_quack_server():

@@ -55,7 +55,7 @@ tests/                           ← about 490 pytest tests across 35 modules
 - The Silver helper tables `_last_file` and `_files` must be qualified with `{{ this.database }}.{{ this.schema }}.{{ this.name }}_…` — one transaction, one database.
 - DuckLake is independent of `STORAGE_TARGET` (which only controls Delta Lake export destination).
 
-**DuckDB version pinned ≥2.0.0, <3:**
+**DuckDB version pinned ≥2.0.1, <3:**
 - Silver export uses `delta_scan` for dedup reads + `deltalake` + PyArrow for writes. Do not suggest moving the write path to the DuckDB delta writer — in DuckDB 2.0 it can only append (no overwrite, no new columns), and the user decided to keep the exports as they are.
 - In Docker, `duckdb_server` is the sole read-write owner; all other containers connect via quack RPC. `QUACK_SERVER_HOST` triggers the quack code path in `path_utils.py` and `dbt_quack.py`.
 

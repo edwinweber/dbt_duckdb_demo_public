@@ -24,7 +24,7 @@ open-source stack.
 | Orchestration | Dagster ≥ 1.13.27 (software-defined assets) |
 | Extraction | dlt ≥ 1.31.0; `requests` for OData, SQLAlchemy ≥ 2.1.6 + PyMySQL for Rfam |
 | Transformation | dbt-core ≥ 1.12.6, < 1.13 + dbt-duckdb ≥ 1.11.1 + dbt-utils 1.4.1; `dbt-quack` wrapper for Docker quack mode |
-| Query engine | DuckDB ≥ 2.0.0, < 3 |
+| Query engine | DuckDB ≥ 2.0.1, < 3 |
 | Single-writer server | `duckdb_quack_server.py` — sole read-write DuckDB owner in Docker; all other containers connect via quack RPC |
 | Bronze files, DuckLake data | local filesystem (default) or S3-compatible storage (RustFS, AWS S3) |
 | Silver storage | DuckDB tables (default) or DuckLake (Parquet + catalog) |

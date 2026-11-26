@@ -4,9 +4,9 @@ FROM eclipse-temurin:21-jre-noble
 ARG METABASE_VERSION=v0.60.7.x
 ARG DUCKDB_DRIVER_VERSION=1.5.6.0
 # The community driver (1.5.6.0) bundles DuckDB JDBC 1.5.6. Overlay the JDBC
-# classes + native libs with duckdb_jdbc 2.0.0.0 so the driver speaks DuckDB
+# classes + native libs with duckdb_jdbc 2.0.1.0 so the driver speaks DuckDB
 # 2.0 protocol and can connect to the quack server.
-ARG DUCKDB_JDBC_VERSION=2.0.0.0
+ARG DUCKDB_JDBC_VERSION=2.0.1.0
 
 LABEL org.opencontainers.image.title="metabase-duckdb" \
       org.opencontainers.image.description="Metabase with DuckDB community driver" \

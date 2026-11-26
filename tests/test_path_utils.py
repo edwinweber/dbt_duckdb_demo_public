@@ -314,6 +314,36 @@ class TestOpenExportConnectionQuack:
         mock_duckdb.connect.assert_called_once_with(str(db_file), read_only=True)
 
 
+def test_direct_ducklake_attach_read_only_for_export_but_not_for_maintenance():
+    """Exports attach the catalog READ_ONLY; the maintenance session must write to it."""
+    env = MagicMock(
+        QUACK_SERVER_HOST="",
+        DUCKDB_DATABASE_LOCATION="x.duckdb",
+        DUCKLAKE_CATALOG_LOCATION="cat.ducklake",
+        DUCKLAKE_DATA_PATH="/data/",
+        STORAGE_TARGET="local",
+    )
+    attaches: dict[str, str] = {}
+    opened_read_only: dict[str, bool] = {}
+    for name, opener in (("export", open_export_connection), ("server", open_server_session)):
+        calls: list[str] = []
+        conn = MagicMock()
+        conn.execute.side_effect = lambda sql, *a, _calls=calls, **kw: _calls.append(sql)
+        with (
+            patch("ddd_python.ddd_utils.path_utils.get_variables_from_env", env),
+            patch("ddd_python.ddd_utils.path_utils.silver_storage_is_ducklake", return_value=True),
+            patch("ddd_python.ddd_utils.path_utils.duckdb") as mock_duckdb,
+        ):
+            mock_duckdb.connect.return_value = conn
+            opener()
+        attaches[name] = next(c for c in calls if "ATTACH" in c)
+        opened_read_only[name] = mock_duckdb.connect.call_args.kwargs["read_only"]
+    assert "READ_ONLY" in attaches["export"]
+    assert "READ_ONLY" not in attaches["server"]
+    # A catalog attached inside a read-only database is read-only too.
+    assert opened_read_only == {"export": True, "server": False}
+
+
 class TestOpenExportConnectionS3:
     def test_s3_secret_created_before_attach_for_s3_ducklake(self, tmp_path):
         """When DUCKLAKE_DATA_PATH=s3://... the S3 secret must be set up before ATTACH."""
