@@ -183,8 +183,8 @@ def _make_export_gold_asset(table_name: str) -> AssetsDefinition:
         logger.info("START Gold export — table=%s", table_name)
 
         ts = datetime.now(UTC)
-        # In DuckLake mode this attaches the DuckLake catalog (read-only) so the
-        # Gold views — which reference ducklake_catalog.main_silver — resolve.
+        # Gold tables and views live in the main database; in DuckLake mode this
+        # connection also attaches the Silver catalog (read-only).
         connection = open_export_connection()
         try:
             rows = export_single_gold_table(connection, table_name)

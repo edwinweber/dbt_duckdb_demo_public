@@ -42,7 +42,7 @@ def _silver_table():
 
 
 @asset(key=AssetKey(["gold", "actor"]))
-def _gold_view():
+def _gold_table():
     return Output(None, metadata={"Execution Duration": MetadataValue.float(12.6)})
 
 
@@ -56,7 +56,7 @@ def test_data_engineering_models_read_the_row_counts(tmp_path):
     home.mkdir()
     (home / "dagster.yaml").write_text(f"storage:\n  sqlite:\n    base_dir: {home}\n")
     with DagsterInstance.from_config(str(home)) as instance:
-        result = materialize([_extraction, _silver_table, _gold_view, _export], instance=instance)
+        result = materialize([_extraction, _silver_table, _gold_table, _export], instance=instance)
     assert result.success
 
     root = tmp_path / "dbt"

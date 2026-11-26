@@ -367,14 +367,14 @@ def dbt_gold_assets(
     context: AssetExecutionContext,
     dbt: DbtCliResource,
 ):
-    """Run all dbt Gold models (dimensional views + fact table).
+    """Run all dbt Gold models (dimension and fact tables + ``_cv`` views).
 
     Executes ``dbt build --select gold`` against the local DuckDB target,
-    reading from the Silver layer and writing to Gold views.
+    reading from the Silver layer and writing to the Gold schema.
 
-    Gold models are views so they rebuild cheaply on every run.  The
-    ``dbt build`` command also executes the Gold data quality tests (surrogate
-    key uniqueness / not-null checks).
+    Dimensions and facts are tables, replaced on every run; the ``_cv`` models
+    are views over them.  The ``dbt build`` command also executes the Gold data
+    quality tests (surrogate key uniqueness / not-null checks).
 
     Before the Gold build, the ``bronze_dates`` view is recompiled.  The Gold
     ``date`` dimension is built from that view, and ``bronze_dates`` bakes the

@@ -13,7 +13,7 @@ You are the architectural advisor for **Danish Democracy Data (dbt_duckdb_demo)*
 
 ## Project architecture (know this cold)
 
-**Medallion pipeline:** Bronze (read_json_auto views) → Silver (incremental CDC tables + `_cv` views) → Gold (star-schema views) → Delta Lake export (local, S3 or OneLake).
+**Medallion pipeline:** Bronze (read_json_auto views) → Silver (incremental CDC tables + `_cv` views) → Gold (star-schema tables + `_cv` views) → Delta Lake export (local, S3 or OneLake).
 
 **Three orthogonal switches:**
 - `RAW_STORAGE_TARGET`: `local` or `s3` — where Bronze files and DuckLake Parquet data live.

@@ -37,6 +37,7 @@ Each topic has exactly one home; other docs link to it instead of repeating it.
 - **DuckDB is single-writer.** In Docker the `duckdb_server` container is the only process with the file open; Dagster, dbt and Metabase are quack clients, and nothing is stopped around dbt runs. Mention this when writing about concurrency.
 - **`LKHS_` prefix** on all tracking columns — not `meta_`, not `_dbt_`, not anything else.
 - **Danish character normalisation:** ø→oe, æ→ae, å→aa. Always use the correct mapping; don't guess.
+- **Gold materialization:** dimensions and facts are DuckDB tables rebuilt on every Gold run; only the `_cv` models are views. Silver changes show in Gold after the next build.
 - **No MotherDuck.** Transform is local DuckDB. MotherDuck appears only as a rejected alternative in ADR-1.
 - **DuckDB version pinned:** ≥2.0.1, <3. Delta write uses `deltalake` + PyArrow (not the DuckDB delta writer, which in DuckDB 2.0 can only append: no overwrite, no new columns). dbt uses `dbt-core` + `dbt-duckdb`; dbt-oss is no longer used (it ships its own DuckDB 1.5, ADR-11). In Docker, `duckdb_server` is the sole DuckDB owner; all others connect via quack RPC.
 - **OneLake is only a Delta export destination** for Silver and Gold. Bronze files go to local disk or S3 (`RAW_STORAGE_TARGET`); dlt, dbt and Dagster logs are always local.

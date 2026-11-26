@@ -158,7 +158,7 @@
   <text x="66" y="543" font-size="10" font-weight="700" fill="#f59e0b" text-anchor="middle" letter-spacing="0.5">GOLD</text>
   <!-- DuckDB icon + content -->
   <use href="#duckdb" x="44" y="558"/>
-  <text x="82" y="573" font-size="14" font-weight="600" fill="#e2e8f0">views</text>
+  <text x="82" y="573" font-size="14" font-weight="600" fill="#e2e8f0">tables + _cv views</text>
   <text x="82" y="591" font-size="11"             fill="#94a3b8">facts &amp; dimensions</text>
 
   <!-- ════════════════════════════════════════════════════

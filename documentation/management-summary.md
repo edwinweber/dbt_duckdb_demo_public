@@ -34,7 +34,7 @@ The extraction, transformation, orchestration, BI, and backup layers are all ope
           ▼                        ▼                          ▼
 ┌─────────────────┐   ┌───────────────────────┐   ┌───────────────────────┐
 │   BRONZE        │   │   SILVER              │   │   GOLD                │
-│   (NDJSON views)│   │   (SCD Type 2 tables) │   │   (Analytic views)    │
+│   (NDJSON views)│   │   (SCD Type 2 tables) │   │   (Analytic tables)   │
 │                 │   │   CDC with hash-based  │   │   English names,      │
 │   Entities      │   │   change detection     │   │   surrogate keys,     │
 │   as raw JSON   │   │   Full history kept    │   │   XML parsing         │
@@ -68,7 +68,7 @@ The extraction, transformation, orchestration, BI, and backup layers are all ope
 | **Extract** | Python + dlt | Entities fetched from Danish Parliament API and tables from Rfam MySQL (each incremental or full extract). Written as timestamped JSON. Lands on local disk or S3 (per `RAW_STORAGE_TARGET`). |
 | **Bronze** | dbt views | Raw JSON exposed as queryable views via DuckDB. |
 | **Silver** | dbt incremental tables | SCD Type 2 history with SHA-256 hash-based change detection. Inserts, updates, and deletes tracked. Silver holds the state: each run reads only the new extraction files, and processed files are moved to an archive on demand. Stored as native DuckDB tables or DuckLake Parquet (per `SILVER_STORAGE_FORMAT`). DuckLake can live locally or on S3 (per `RAW_STORAGE_TARGET`). |
-| **Gold** | dbt views | Business-friendly English names, surrogate keys (signed BIGINT for Power BI compatibility), XML biography parsing, current-version views. |
+| **Gold** | dbt tables + views | Dimension and fact tables, rebuilt on every run: business-friendly English names, surrogate keys (signed BIGINT for Power BI compatibility), XML biography parsing. Current-version views on top. |
 | **Export** (optional) | DuckDB `delta_scan` + deltalake | Silver and Gold written as Delta Lake tables (incremental append for Silver, overwrite for Gold). Dedup read runs inside DuckDB; write uses the `deltalake` library. Target is local disk, S3, or OneLake (per `STORAGE_TARGET`). |
 
 ---

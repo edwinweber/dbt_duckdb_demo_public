@@ -90,6 +90,10 @@ The token must be at least 4 characters. All services that connect to the server
 | `metabase` | `ddd-metabase` | Metabase on port 3001, connects via quack; restarts unless stopped; 4 GB memory limit |
 | `backup` | `ddd-backup` | One-off backup (default command) and restore |
 
+`duckdb_server` runs with an open-file limit (`ulimits.nofile`) of 65,536: a
+query on DuckLake Silver opens every Parquet file of a table, and parallel
+Metabase cards exceeded the default of 1,024 ("Too many open files").
+
 ## Pipeline steps
 
 Start `duckdb_server` before running any pipeline step or bringing up `dagster`/`metabase`:
@@ -124,7 +128,7 @@ USE qk;
 
 Use `ATTACH` followed by `USE` for BI and SQL tools (DBeaver, Metabase). With `CONNECT` the
 JDBC metadata calls that list tables fail in DuckDB 2.0, and Arrow output is blocked. After
-`USE qk` the views and tables are `main_gold.<view>`, `main_silver.<table>` and so on. The
+`USE qk` the tables and views are `main_gold.<name>`, `main_silver.<name>` and so on. The
 DuckLake Silver tables are `qk.ducklake_catalog.main_silver.<table>`.
 
 - The client must run the same DuckDB line as the server (2.x); a 1.5 client fails
@@ -164,8 +168,8 @@ rendered file into the Metabase UI once:
 3. Set the database path to `:memory:`.
 4. In the **Initialization SQL** field paste the contents of the rendered
    `duckdb-init.sql`.
-5. Save. Metabase connects via quack (`ATTACH` + `USE`); the views and tables
-   appear as `main_gold.<view>` and so on. The DuckLake Silver tables are not
+5. Save. Metabase connects via quack (`ATTACH` + `USE`); the tables and views
+   appear as `main_gold.<name>` and so on. The DuckLake Silver tables are not
    listed; query them as `danish_democracy_data.ducklake_catalog.main_silver.<table>`.
 
 The rendered file is regenerated on every `metabase` container restart (e.g.

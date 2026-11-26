@@ -178,7 +178,7 @@ def test_e2e_incremental_export_no_duplicates(e2e_fixture):
     existing = dt.to_pyarrow_dataset().to_table()
     conn.register("target_table", existing)
 
-    new_rows = conn.execute("""
+    new_rows = conn.sql("""
         SELECT src.*
         FROM   main_silver.silver_item src
         LEFT JOIN target_table tgt
@@ -223,7 +223,7 @@ def test_e2e_incremental_export_appends_new_rows(e2e_fixture):
     existing = dt.to_pyarrow_dataset().to_table()
     conn2.register("target_table", existing)
 
-    new_rows = conn2.execute("""
+    new_rows = conn2.sql("""
         SELECT src.*
         FROM   main_silver.silver_item src
         LEFT JOIN target_table tgt

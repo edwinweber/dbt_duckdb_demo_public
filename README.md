@@ -64,7 +64,7 @@ host install without Docker, see [Local setup](#local-setup-without-docker).
  │ Bronze   views: read_json_auto over the files                    │
  │ Silver   hash-based CDC → SCD Type 2 tables + _cv views          │
  │          in the .duckdb file or DuckLake (SILVER_STORAGE_FORMAT) │
- │ Gold     star schema tables: actor, case, meeting, vote, …        │
+ │ Gold     star schema tables: actor, case, … + _cv views          │
  └───────────────┬───────────────────────────────┬──────────────────┘
                  │ via duckdb_server (quack)     │ optional Delta Lake export
                  ▼                               ▼ (STORAGE_TARGET)

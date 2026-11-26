@@ -129,7 +129,7 @@ def test_gold_export_s3_path(gold_connection):
     assert "AWS_ACCESS_KEY_ID" in storage_options
 
 
-# ── DuckLake mode (Gold views reference ducklake_catalog.main_silver) ─────────
+# ── DuckLake mode (Silver in DuckLake, Gold tables in the main database) ──────
 
 
 def _has_ducklake() -> bool:
@@ -143,15 +143,15 @@ def _has_ducklake() -> bool:
 
 
 @pytest.mark.skipif(not _has_ducklake(), reason="DuckDB 'ducklake' extension not available")
-def test_gold_export_ducklake_mode_resolves_silver_refs(tmp_path):
-    """In ducklake mode the Gold export connection must attach the DuckLake catalog
-    so Gold views referencing ducklake_catalog.main_silver resolve and export."""
+def test_gold_export_ducklake_mode_exports_the_gold_table(tmp_path):
+    """In ducklake mode the export reads the stored Gold table in the main database:
+    a Silver change after the Gold build is not exported."""
     catalog = str(tmp_path / "catalog.ducklake")
     dldata = str(tmp_path / "dldata")
     warehouse = str(tmp_path / "warehouse.duckdb")
     os.makedirs(dldata, exist_ok=True)
 
-    # Build the main DuckDB file with a Gold VIEW that reads from DuckLake silver.
+    # Build a Gold TABLE in the main DuckDB file from DuckLake Silver, then change Silver.
     setup = duckdb.connect(warehouse)
     setup.execute("INSTALL ducklake; LOAD ducklake;")
     setup.execute(f"ATTACH 'ducklake:{catalog}' AS ducklake_catalog (DATA_PATH '{dldata}')")
@@ -162,9 +162,10 @@ def test_gold_export_ducklake_mode_resolves_silver_refs(tmp_path):
     )
     setup.execute("CREATE SCHEMA main_gold")
     setup.execute(
-        "CREATE VIEW main_gold.actor AS "
+        "CREATE TABLE main_gold.actor AS "
         "SELECT id AS actor_bk, name FROM ducklake_catalog.main_silver.silver_ddd_aktoer"
     )
+    setup.execute("INSERT INTO ducklake_catalog.main_silver.silver_ddd_aktoer VALUES (3, 'Carol')")
     setup.close()
 
     env = {
@@ -185,7 +186,8 @@ def test_gold_export_ducklake_mode_resolves_silver_refs(tmp_path):
             connection.close()
 
     assert rows == 2
-    assert DeltaTable(path).to_pyarrow_dataset().to_table().num_rows == 2
+    exported = DeltaTable(path).to_pyarrow_dataset().to_table()
+    assert sorted(exported.column("name").to_pylist()) == ["Alice", "Bob"]
 
 
 # ── History pruning ───────────────────────────────────────────────────────────

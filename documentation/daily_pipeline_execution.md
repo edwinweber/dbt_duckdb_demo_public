@@ -111,8 +111,10 @@ Dagster runs `dbt build` (models **and** their tests) through
   The job passes `full_refresh: false`. Deletes in date-filtered incremental
   entities are only detected when a `_full` extraction file is processed on its own
   ([dbt_transformations.md](dbt_transformations.md#34-deletes-of-incremental-entities-_full-files)); run a full extraction with `--date_to_load_from 1900-01-01` to find them.
-- **Gold (views).** Handcrafted star schema (`actor`, `case`, `meeting`, `vote`,
-  `individual_votes`, the `date`/`time` dimensions, …) plus generated `_cv` views.
+- **Gold (tables, `_cv` views).** Handcrafted star schema (`actor`, `case`,
+  `meeting`, `vote`, `individual_votes`, the `date`/`time` dimensions, …), rebuilt
+  as tables on every run, plus generated `_cv` views over them. Gold shows Silver
+  as of this step.
   The step runs `dbt build --select gold --exclude data_engineering`: the
   `data_engineering` tests that reference `date` and `time` run in Step 4, after
   their own models are built.
@@ -133,7 +135,8 @@ or `onelake` → `abfss://…`).
   `delta_scan()` and anti-joins on `(primary key, LKHS_date_valid_from)`; only
   rows not yet exported are appended with `deltalake.write_deltalake`. A rerun
   with no new Silver rows appends nothing.
-- **Gold — full overwrite.** Each Gold view is read into Arrow and written with
+- **Gold — full overwrite.** Each of the 10 exported Gold tables (all but `time`;
+  the `_cv` views are not exported) is read into Arrow and written with
   `mode="overwrite"`; there is no target read.
 
 Each export asset opens its own connection (in Docker a quack client of

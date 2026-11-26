@@ -17,7 +17,7 @@ behind the design see [design_decisions.md](design_decisions.md).
 | --- | --- | --- | --- |
 | **Bronze** (`main_bronze`) | view | one view per entity, plus 3 utility views (`bronze_dates`, `bronze_dates_holidays`, `bronze_source_systems`) | the extraction files, read with `read_json_auto()` |
 | **Silver** (`main_silver`) | incremental table + view | one CDC table + one `_cv` view per entity | Bronze |
-| **Gold** (`main_gold`) | view | handcrafted dimensions/facts + generated `_cv` views | Silver `_cv` views and tables |
+| **Gold** (`main_gold`) | table + view | handcrafted dimensions/facts (tables) + generated `_cv` views | Silver `_cv` views and tables; the Gold `_cv` views read the Gold tables |
 | **data_engineering** | views (2 tables) | observability: Dagster run history as a small star schema, and the Silver load history | Dagster's SQLite run storage, read with `sqlite_scan()`; the Silver tables and their `_files` logs (read only) |
 
 - **Generated vs handwritten.** All Bronze and Silver model files and the Gold
@@ -34,7 +34,7 @@ behind the design see [design_decisions.md](design_decisions.md).
 | --- | --- |
 | `LKHS_filename` | Bronze file the row came from (`<entity>_<YYYYMMDD_HHMMSS>.json`, `.jsonl` or `.json.jsonl`); for a `D` row the file without the key (§3.1) |
 | `LKHS_source_system_code` | `DDD` or `RFAM` |
-| `LKHS_hash_value` | SHA-256 of the business columns (change fingerprint) |
+| `LKHS_hash_value` | SHA-256 of the business columns when the row was written. A record of the version's content, also exported; the change detection does not read it but hashes Silver's latest version again on every run (§3.1) |
 | `LKHS_date_valid_from` | SCD Type 2 validity start = timestamp in the file name |
 | `LKHS_cdc_operation` | `I` insert, `U` update, `D` delete |
 | `LKHS_date_inserted` | dbt run start (`run_started_at`) that wrote the row |
@@ -58,11 +58,12 @@ A Bronze model is two lines:
 
 The macro reads the dbt source (defined in `models/bronze/__sources*.yml` as
 `read_json_auto('<DATA_SOURCE>/<entity>/<entity>_*.json*', filename=True, union_by_name=true, timestampformat='iso')`)
-and returns every column except dlt's `_dlt_*` columns, plus `LKHS_filename`
+and returns every column except dlt's `_dlt_*` and `filename` columns, plus `LKHS_filename`
 and `LKHS_source_system_code`. `DISTINCT` removes exact duplicate rows within a
 file. For a primary key of several columns the generator adds the key columns as
-an argument (`generate_model_bronze(this.name,'DDD','danish_parliament',primary_key_columns=['afstemningid', 'aktoerid'])`),
-and the view also computes `LKHS_primary_key_1_column` (§3.1).
+an argument and the view also computes `LKHS_primary_key_1_column` (§3.1). No
+table has such a key now; every one is keyed on one column, `id` for all DDD
+entities.
 
 Because Bronze models are **views**, a new extraction file is visible to Silver
 immediately; re-running Bronze only redeploys the view definitions. A view opens
@@ -95,7 +96,9 @@ from Bronze: every Silver model sets `full_refresh=false`, so dbt ignores
 each version was compared with the key's previous version in Bronze. That made
 Silver reproducible from the files, but every run read and hashed the whole
 history, and DuckDB 2.0 reserves 32 MiB of memory for every JSON file a view
-opens. With Silver as the state, a run costs what its new files cost. The price
+opens. With Silver as the state, a run reads its new files plus the latest
+version of every key in the Silver table: one table scan instead of every JSON
+file, though that part grows with Silver. The price
 is that Silver cannot be rebuilt from Bronze by a refresh; repairs go through
 backups or a replay (§3.7).
 
@@ -259,11 +262,16 @@ A NULL and an empty string hash differently. A NULL and the literal text
 
 **The key.** Silver keys on one column. A table's primary key in
 `configuration_variables.py` is a column name (`"id"`), or a list of column names
-for a key of several columns. For a list of two or more columns the Bronze view
-adds the character column `LKHS_primary_key_1_column`
-(`generate_primary_key_column`), built like the hash input: each key column as
-`COALESCE(col::VARCHAR, '<NULL>')` followed by `]##[`. For a key
-`["afstemningid", "aktoerid"]` that is:
+for a key of several columns. Every table is configured with one column now
+(`stemme` with `id`, the source's primary key); the rest of this section
+describes the option of a key of several columns, with a hypothetical
+`stemme` keyed on `["afstemningid", "aktoerid"]` (one vote per actor per voting)
+as the example. The tests use that key on a copy of the project.
+
+For a list of two or more columns the Bronze view adds the character column
+`LKHS_primary_key_1_column` (`generate_primary_key_column`), built like the hash
+input: each key column as `COALESCE(col::VARCHAR, '<NULL>')` followed by `]##[`.
+For the example key that is:
 
 ```sql
 CONCAT(COALESCE(afstemningid::VARCHAR, '<NULL>'), ']##[',
@@ -272,7 +280,8 @@ CONCAT(COALESCE(afstemningid::VARCHAR, '<NULL>'), ']##[',
 ```
 
 The generator writes the key columns into both model files; a key of one column
-gets neither argument:
+gets neither argument. With the example key the two files would contain (the
+committed files, keyed on `id`, have no such arguments):
 
 ```sql
 -- bronze_ddd_stemme.sql
@@ -346,10 +355,23 @@ the change are not comparable. Check first that the new key is unique in Silver'
 latest versions; otherwise the history needs a replay (§3.7).
 
 **Silver's state.** `CTE_SILVER_LATEST` is the latest version of every key in the
-Silver table. Its hash is computed again with the same expression, over the
-Bronze view's current columns (`silver_state_columns`): a column that Silver does
-not have yet counts as NULL. The stored `LKHS_hash_value` is never compared, so a
-new source column does not make every key look changed (§3.9).
+Silver table, read on every run. `CTE_STATE` hashes each of these versions again
+with the same expression, over the Bronze view's current columns
+(`silver_state_columns`): a column that Silver does not have yet counts as NULL.
+This fresh hash is the one compared with the hash of a new Bronze row. Every key
+is hashed, not only the keys in the new files.
+
+**The stored hash.** `LKHS_hash_value` in Silver is the hash of the row as it was
+written. No macro, model or Python code reads it: it records each version's
+content (for a `D` row, that of the version it deletes) and goes out with the
+Delta export, so a consumer can compare versions without rebuilding the
+expression. The change detection does not compare with it because the hash input
+changes over time: a new source column, a column that leaves the Bronze view when
+the files that had it are archived (§3.9), a key changed to several columns, or a
+change to the hash variables. A stored hash is comparable only with hashes built
+from the same columns in the same order; comparing with it would turn each such
+change into a `U` for every key. Hashing both sides with the current columns gives
+a `U` only where a value differs.
 
 **Column types.** `read_json_auto` infers each column's type from the files that
 are in the folder at the time. Archiving can therefore change a type: a DOUBLE
@@ -485,6 +507,11 @@ complete, and their deletes come from the snapshots (§3.2).
    is missing from the file gets a `D`, with the file's name and timestamp and the
    content of that latest version. Keys in the file whose latest version is a `D`
    get an `I`.
+
+The delete test compares keys only: a key is deleted because it is missing from
+the file, not because of a hash. The hash still matters in the same run: the
+`_full` file holds every live key, and each one is compared with Silver's state
+as in §3.3, so only keys whose content changed get a `U`.
 
 If a `_full` file is new together with other files, the run stops with an error
 that lists them: move the `_full` file aside, run Silver, put it back and run
@@ -696,8 +723,18 @@ longer exist.
 
 ## 4. Gold
 
-Gold is a star schema of **views** over Silver.
+Gold is a star schema built from Silver. The 11 handwritten dimensions and facts
+are **tables** in the main `.duckdb` file; the 8 generated `_cv` models are
+**views** over those tables.
 
+- **Materialization.** `dbt_project.yml` sets `+materialized: table` for Gold,
+  and every `_cv` file overrides it with `{{ config(materialized='view') }}`
+  (written by the generator). A query on Gold, for example from Metabase, reads
+  the stored tables and does not touch Silver or its DuckLake Parquet files.
+- **Freshness.** A Gold build replaces every table. A change in Silver shows in
+  Gold only after the next build. The values of `date` that are relative to today
+  (the `…_offset` and `…_completed` columns, `is_after_today`,
+  `is_before_today`) are computed at build time.
 - **Dimensions are SCD Type 2.** For example, `actor` reads every version in
   `silver_ddd_aktoer` and adds `LKHS_date_valid_to` (`LEAD` of the next
   `LKHS_date_valid_from`, `9999-12-31` for the newest) and `LKHS_row_version`.

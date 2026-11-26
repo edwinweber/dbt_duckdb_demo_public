@@ -41,7 +41,7 @@ security, multi-tenancy, or high availability.
 ## ADR-1: DuckDB as the single query engine
 
 **Decision.** DuckDB runs every transformation: Bronze views, Silver CDC tables,
-Gold views and the export reads. Bronze, Gold and (by default) Silver live in one
+Gold tables and the export reads. Bronze, Gold and (by default) Silver live in one
 local `.duckdb` file.
 
 **Alternatives.** Snowflake/BigQuery (pay per query, no offline development);
@@ -69,8 +69,9 @@ bill.
 
 **Decision.** Bronze = views over the raw files, no transformation. Silver =
 append-only CDC tables with full SCD Type 2 history, plus `_cv` current-version
-views; it historises but deliberately does not clean or enrich. Gold = star
-schema views with English names and surrogate keys.
+views; it historises but deliberately does not clean or enrich. Gold = a star
+schema with English names and surrogate keys: dimensions and facts as tables,
+`_cv` current-version views over them.
 
 **Alternatives.** Two layers (loses the split between "captured change" and
 "modelled for consumption"); loading straight into a model (no audit trail, no
@@ -80,9 +81,19 @@ replay after a bug fix).
 the raw file. Silver can be replayed from Bronze and its archive (ADR-13), and
 Gold re-run without touching Silver.
 
+**Why Gold is tables.** Gold was a layer of views, so every query recomputed its
+joins over Silver, in DuckLake mode by reading Silver's Parquet files. As tables
+in the main `.duckdb` file, a Metabase query on Gold reads native DuckDB data
+and does not touch Silver. The `_cv` models stay views: they only pick the
+newest version per key from a Gold table.
+
 **Given up.** More models (generated, see ADR-8). Silver keeps every version of
-every row. Gold dimensions and facts are DuckDB tables rebuilt on each dbt run (the `_cv` current-version models stay views over them), so Metabase never scans DuckLake parquet files; the cost is that Gold is only as fresh as the last run. Fine for
-dashboards, not for low-latency serving.
+every row. Gold is only as fresh as the last Gold build: a change in Silver (a
+run, a restore) shows in Gold after the next one, and the values of the `date`
+dimension that are relative to today (offsets, `is_after_today`) are computed at
+that build. Every build rewrites all Gold tables, which also take space in the
+`.duckdb` file and its backups. Fine for dashboards on a daily batch, not for
+low-latency serving.
 
 **Schema evolution.** New source columns flow through: `read_json_auto` with
 `union_by_name` picks them up in Bronze, the hash expression is rebuilt from
@@ -95,7 +106,9 @@ Silver is the state and is not rebuilt.
 ## ADR-3: Hash-based CDC instead of log-based CDC
 
 **Decision.** Detect changes by comparing a SHA-256 hash of each row's business
-columns across successive Bronze files.
+columns: a new Bronze row against the key's latest version in Silver (ADR-13).
+Both sides are hashed in the same run with the current columns; the hash stored
+in Silver (`LKHS_hash_value`) is a record and is not compared.
 
 **Context.** Neither source offers a change feed: the OData API returns rows
 filtered by modification date, and the public Rfam database is read-only.
@@ -103,15 +116,29 @@ Snapshot comparison is the only option.
 
 **Alternatives.** Debezium + Kafka (needs binlog access and a Kafka cluster; not
 possible on these sources); column-by-column comparison (verbose, slow); trusting
-the source's update timestamp (it can be wrong, and says nothing about deletes).
+the source's update timestamp (it can be wrong, and says nothing about deletes);
+comparing with the hash stored in Silver, the usual hashdiff pattern of Data Vault
+and many SCD2 loads. That one reads only the key and hash columns, which matters
+on large, wide tables, but it is correct only while the hash input never changes.
+Here the input changes without any change in the data: a new source field, a
+column that leaves the Bronze view once the files that had it are archived (dlt
+writes a column only into files where a row has a value), a type that
+`read_json_auto` infers differently, a key changed to several columns. Each would
+turn into a `U` for every key. Keeping the stored hash usable would need a fixed
+column list maintained by hand.
 
 **Gained.** No infrastructure beyond DuckDB; deterministic (the same files always
 give the same history); overlapping extraction windows are free, because
-unchanged rows hash the same.
+unchanged rows hash the same; changes to the source columns produce a `U` only
+for keys whose values differ.
 
 **Given up.**
 
 - The hash says *that* a row changed, not *which* columns changed.
+- Every run hashes the latest version of every key in Silver, not only the keys
+  in the new files. At this size that is one columnar scan; if Silver grows a
+  lot, limiting the hash to the keys in the new files is the first step (the
+  deletes of a `_full` run need every key, but not its hash).
 - **Deletes of incremental entities are only detected at a full extraction.**
   A deleted record just stops appearing in date-filtered extracts. Full
   extractions are marked `_full` in the file name (`date_to_load_from` of
@@ -181,7 +208,7 @@ for tests; the run history in SQLite feeds the observability layer.
 
 **Decision.** `SILVER_STORAGE_FORMAT=duckdb` (default) keeps Silver in the main
 file; `ducklake` stores it as Parquet files plus a DuckLake catalog, attached as
-`ducklake_catalog`. Bronze and Gold are unaffected.
+`ducklake_catalog`. Bronze and Gold stay in the main file.
 
 **Alternatives.** Only DuckDB (the history is locked in DuckDB's binary format);
 only DuckLake (more moving parts for every user); Delta Lake for Silver (DuckDB's
@@ -401,7 +428,7 @@ and its archive together still hold every extraction.
 **Context.** Until October 2026 the **Bronze layer was the state**. Silver was
 rebuilt from all Bronze files on every run: each version of a key was compared
 with its previous version in Bronze, and a full refresh recreated every Silver
-table from the files. That was the more elegant design. Silver was a function of
+table from the files. Conceptually, it was simpler: Silver was a function of
 the files, a logic change or a bug fix was just a refresh, and Silver could not
 drift from the files it was built from. In practice it became too expensive:
 
@@ -429,7 +456,8 @@ pruning (loses history that cannot be recreated).
 
 **Gained.**
 
-- A run costs what its new files cost. After the first archive in production:
+- A run reads its new files plus each Silver table once, no longer every Bronze
+  file. After the first archive in production:
   10 files per entity instead of 172, about 256 MB per Bronze view instead of
   5.5 GB, and a Silver run without new files in 51 instead of 72 seconds.
 - The common pattern: an SCD Type 2 table merged with new data, as most warehouse
@@ -535,7 +563,8 @@ Deliberate limits of a single-node reference project:
 - Silver is the state, not a function of the Bronze files: a run compares only
   the files newer than the model's bookmark with Silver's latest version of each
   key, and Silver models ignore `--full-refresh`. That keeps a run's cost
-  independent of the history and lets processed Bronze files be archived
+  independent of the number of Bronze files (it still reads each Silver table
+  once, to find every key's latest version) and lets processed Bronze files be archived
   (`bronze_archive_job`, on demand); the price is that repairs go through backups
   or a replay instead of a rebuild. Bronze plus its archive still holds every
   extract, which is what a replay reads. Because a wrong Silver run cannot be

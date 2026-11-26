@@ -187,7 +187,8 @@ from   new_rows n left join state s using (id);
 Excluding the tracking columns from the hash is required; without it every row
 changes on every run. The project first rebuilt Silver from all Bronze files on
 every run; that was the cleaner design, but its cost grew with every day's files
-(ADR-13). Silver now holds the state, so a run costs what its new files cost, and
+(ADR-13). Silver now holds the state, so a run reads its new files and the Silver
+table instead of every Bronze file, and
 the archive keeps every extraction for a replay. A run stops instead of writing
 doubtful data: on a probable mass delete, a late file or a type change.
 -->
@@ -235,7 +236,8 @@ The configuration tests catch a key added to one list but not to another.
 
 ## Gold: the star schema
 
-- 19 views: star-schema facts and dimensions, `_cv` current-version views, and a date dimension.
+- 19 models: 11 **tables** (star-schema facts and dimensions, including date and time) and 8 `_cv` current-version **views** over them.
+- Tables are rebuilt on every run, so BI queries read stored data instead of recomputing the joins over Silver.
 - English names (`silver_ddd_aktoer` → `actor`), a surrogate key per version (SCD2 dimensions).
 - Surrogate keys are cast from **UBIGINT to signed BIGINT**, because Power BI does not accept unsigned 64-bit integers.
 - Written by hand: the star schema needs modelling decisions. Only the `_cv` views are generated.
@@ -243,6 +245,8 @@ The configuration tests catch a key added to one list but not to another.
 <!--
 The BIGINT cast is one macro (cast_hash_to_bigint). Bronze and Silver are
 generated; Gold is not, because the joins and naming are modelling decisions.
+Gold started as views; in DuckLake mode every dashboard query then read Silver's
+Parquet files. The price of tables is that Gold is as fresh as the last build.
 -->
 
 ---
@@ -266,7 +270,7 @@ when NTFY_TOPIC is not set.
 
 DuckDB allows **one writing process** per database file. The orchestration accounts for that:
 
-- **dbt jobs use `in_process_executor`.** Everything that writes the database runs in one process, one step at a time.
+- **dbt jobs use `in_process_executor`:** one dbt step at a time. The full pipeline job runs two steps in parallel, each a separate client of the server.
 - **Extraction and export use `multiprocess_executor` (max 4).** They write files, not the database, so they can run in parallel.
 - **`duckdb_server` owns the database file; Dagster, dbt and Metabase are its quack clients**, so nothing is stopped for a run.
 - **Tools such as DBeaver connect through the quack server too**, instead of opening the file.
@@ -290,7 +294,7 @@ One environment variable, `SILVER_STORAGE_FORMAT`, selects where Silver is store
 | Files on disk | inside the database file | Parquet under `DUCKLAKE_DATA_PATH` |
 | Time travel | no | yes (catalog snapshots) |
 
-- Bronze and Gold are unaffected: Gold's `ref()` to Silver resolves to the catalog.
+- Bronze and Gold stay in the `.duckdb` file: Gold's `ref()` to Silver resolves to the catalog.
 - DuckLake stores very small tables inline in the catalog, so not every table appears as a `.parquet` file. This is expected.
 
 <!--

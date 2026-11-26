@@ -390,18 +390,21 @@ Centralises the "local vs S3 vs OneLake" path logic so no call site has to repea
     returns `storage_options` with token + `use_fabric_endpoint=true`.
 
 * **`open_export_connection()`** opens the DuckDB connection for the Silver/Gold
-  exports and the other readers (archive script, maintenance). When
+  exports and the other readers (archive script). When
   `QUACK_SERVER_HOST` is set (Docker) it is an in-memory connection that
   `ATTACH`es the quack server (`_open_quack_connection`); Silver is then
   `<DUCKDB_DATABASE>.ducklake_catalog.main_silver` in DuckLake mode. Otherwise it
   opens the DuckDB file read-only and, when `SILVER_STORAGE_FORMAT=ducklake`,
-  attaches the DuckLake catalog read-only. If `DUCKLAKE_DATA_PATH` starts with
+  attaches the DuckLake catalog read-only (`ducklake_read_only=False` opens both
+  read-write, for maintenance). If `DUCKLAKE_DATA_PATH` starts with
   `s3://` OR `STORAGE_TARGET=s3`, it calls `_configure_s3_secret` to create a
   session-scoped S3 secret on the connection so DuckLake/delta_scan can reach S3.
 
 * **`open_server_session()`** is the same quack connection plus `CONNECT`, so
   every statement runs on the server with the server's own catalogs; the DuckLake
-  cleanup uses it. Without a quack server it falls back to `open_export_connection()`.
+  cleanup uses it. Without a quack server it calls
+  `open_export_connection(ducklake_read_only=False)`: expiring snapshots writes to
+  the catalog, and a catalog attached inside a read-only database is read-only too.
 
 * **`_configure_s3_secret(conn)`** creates a DuckDB S3 secret using `S3_ENDPOINT`,
   `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY`, `S3_REGION`, `S3_USE_SSL`, and
@@ -639,8 +642,8 @@ read-only. `_silver_source_database()` then resolves the source to
 `<DUCKDB_DATABASE>.ducklake_catalog.main_silver.<table>` (DuckLake through quack)
 or `<DUCKDB_DATABASE>.main_silver.<table>` (DuckDB), so the export reads the
 Silver tables from wherever dbt actually wrote them.  The **Gold** export uses the same
-`open_export_connection()`, so its views (which reference
-`ducklake_catalog.main_silver`) resolve in DuckLake mode too.
+`open_export_connection()`; the Gold tables are in the main database in both
+storage formats.
 
 Per-table failures are collected and re-raised as one `RuntimeError` after *all*
 tables are attempted, so one bad table doesn't silently skip the rest. The key comes
@@ -652,9 +655,10 @@ Docker the connection is read-only; in Docker it is a quack client of the server
 
 [ddd_python/ddd_dlt/export_gold.py](../ddd_python/ddd_dlt/export_gold.py)
 
-Simpler than Silver: Gold tables are dimensional **views** that are quick to rebuild,
-so every export is a full `mode="overwrite"`. Same read-only DuckDB connection, same
-collect-failures-then-raise pattern.
+Simpler than Silver: dbt rebuilds the Gold tables in full on every run, so every
+export is a full `mode="overwrite"` of what is in `main_gold`. It exports the 10
+models in `DANISH_DEMOCRACY_MODELS_GOLD` (not `time`, not the `_cv` views). Same
+connection helper, same collect-failures-then-raise pattern.
 
 Each overwrite leaves a full copy of the table behind, so after every export
 `_prune_history` limits time travel to 7 days (`GOLD_RETENTION_DAYS`): it sets the
@@ -1209,7 +1213,8 @@ These choices recur across the codebase:
 and `RFAM_TABLE_QUERIES`, then regenerate.
 
 **Use a primary key of several columns:** write the key as a list in the
-`..._TABLE_PRIMARY_KEYS` entry (`"stemme": ["afstemningid", "aktoerid"]`) and
+`..._TABLE_PRIMARY_KEYS` entry (for example `"stemme": ["afstemningid", "aktoerid"]`;
+`stemme` is configured with `"id"`, the tests use this key on a copy) and
 regenerate. Bronze then computes `LKHS_primary_key_1_column` and Silver keys on it
 (§4.1). Change the table's data tests in `models/silver/__models*.yml` to that
 column, and migrate an existing Silver table first

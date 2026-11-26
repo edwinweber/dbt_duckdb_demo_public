@@ -16,9 +16,10 @@ validated when the configuration is imported, so a typo fails immediately.
 
 Some things never move:
 
-- The **`.duckdb` file** (Bronze views, Gold views and, in `duckdb` mode, the
-  Silver tables) is always on a local disk: in Docker that of the `duckdb_server`
-  container, which owns it; outside Docker that of the machine that runs dbt.
+- The **`.duckdb` file** (Bronze views, Gold tables and `_cv` views and, in
+  `duckdb` mode, the Silver tables) is always on a local disk: in Docker that of
+  the `duckdb_server` container, which owns it; outside Docker that of the machine
+  that runs dbt.
 - The **DuckLake catalog** (`.ducklake` file) is always local; only its Parquet
   data can go to S3.
 - **Logs** from dlt, dbt and the Dagster sensors are always written locally

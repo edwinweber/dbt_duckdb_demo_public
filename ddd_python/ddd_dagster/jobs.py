@@ -401,8 +401,8 @@ dbt_gold_job = define_asset_job(
     selection=_gold_selection(),
     executor_def=in_process_executor,
     description=(
-        "Runs all dbt Gold models (dimensional views and the individual_votes "
-        "fact table) via ``dbt build --select gold``.  "
+        "Runs all dbt Gold models (dimension and fact tables and the _cv "
+        "views) via ``dbt build --select gold``.  "
         "Reads from the Silver layer.  Must run after dbt_silver_job."
     ),
     tags={

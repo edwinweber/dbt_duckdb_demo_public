@@ -22,10 +22,10 @@ from ddd_python.ddd_utils import get_variables_from_env
 def silver_storage_is_ducklake() -> bool:
     """True when Silver tables are stored in DuckLake (``SILVER_STORAGE_FORMAT=ducklake``).
 
-    This is the predicate that decides whether an export connection must attach
-    the DuckLake catalog: in DuckLake mode the Silver tables live in
-    ``ducklake_catalog.main_silver`` and the Gold views reference them, so both
-    the Silver and Gold exports need the catalog attached.
+    This is the predicate that decides whether a direct (non-quack) export or
+    maintenance connection attaches the DuckLake catalog: in DuckLake mode the
+    Silver tables live in ``ducklake_catalog.main_silver``.  The Gold tables are
+    in the main database in both formats.
     """
     return getattr(get_variables_from_env, "SILVER_STORAGE_FORMAT", "duckdb") == "ducklake"
 

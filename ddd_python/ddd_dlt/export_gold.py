@@ -1,8 +1,7 @@
 """Export Gold-layer tables from DuckDB to the configured Delta Lake destination.
 
-Full overwrite: reads each Gold view (which reference Silver via ``ducklake_catalog``
-in DuckLake mode), converts to PyArrow, and overwrites the Delta table. Connection
-comes from ``open_export_connection()`` which attaches the DuckLake catalog if needed.
+Full overwrite: reads each Gold table from ``main_gold``, converts to PyArrow, and
+overwrites the Delta table. The connection comes from ``open_export_connection()``.
 """
 
 import argparse

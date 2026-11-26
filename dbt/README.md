@@ -13,7 +13,7 @@ Medallion architecture with three layers, plus an observability layer:
 
 - **Bronze** (`+schema: bronze`, views) — Raw NDJSON extracted from the Danish Parliament OData API and the Rfam public MySQL database, read via DuckDB's `read_json_auto()` from wherever `DANISH_DEMOCRACY_DATA_SOURCE` / `RFAM_DATA_SOURCE` point: the local filesystem or S3 (`RAW_STORAGE_TARGET=s3`). Bronze never lives on OneLake; only the Silver/Gold Delta exports can go there.
 - **Silver** (`+schema: silver`, incremental) — SCD Type 2 history with hash-based Change Data Capture (CDC). Silver is the state: each run reads only the Bronze files newer than the model's bookmark and compares them with Silver's latest version of each key (inserts, updates, deletes). Stored in the main DuckDB file or, with `SILVER_STORAGE_FORMAT=ducklake`, in the attached `ducklake_catalog`.
-- **Gold** (`+schema: gold`, views) — Business-friendly English names, surrogate keys, and handcrafted star-schema dimensions/facts with generated `_cv` views.
+- **Gold** (`+schema: gold`, tables; `_cv` views) — Business-friendly English names, surrogate keys, and handcrafted star-schema dimensions/facts, materialized as tables and rebuilt on every Gold run, with generated `_cv` views over them.
 - **data_engineering** (`+schema: data_engineering`) — Dagster run history, step failures included, read from Dagster's SQLite files with `sqlite_scan` and modelled as a small star schema.
 
 ## Key Conventions

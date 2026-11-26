@@ -51,6 +51,8 @@ drop the `docker compose run --rm run` prefix and use your `.env` paths.
 | dbt picks the wrong target | Storage switches not what you expect | `profiles.yml` picks `quack` (when `QUACK_SERVER_HOST` is set), `local_ducklake_s3`, `local_ducklake`, `onelake` or `local`, in that order; check `QUACK_SERVER_HOST`, `SILVER_STORAGE_FORMAT`, `RAW_STORAGE_TARGET`, `STORAGE_TARGET` |
 | Source freshness warning | No extraction in `DBT_FRESHNESS_WARN_AFTER_DAYS` (default 2) | [§9](#9-source-freshness-warning) |
 | No ntfy.sh alert | `NTFY_TOPIC` unset or ntfy.sh unreachable | [§8](#8-no-ntfysh-alerts) |
+| Gold shows older data than Silver | Gold tables are as of the last Gold build | Run `dbt_gold_job` in Dagster |
+| "Too many open files" on a DuckLake query | The open-file limit is too low for the number of Parquet files | Docker: recreate `duckdb_server` from the current `docker-compose.yml` (`docker compose up -d duckdb_server`), which sets `nofile` to 65,536; on a host, raise `ulimit -n` |
 | Silver differs from the source, or the daily runs stopped for weeks | An extraction gap longer than the lookback window; deletes of incremental entities not seen yet | Full extraction of the incremental entities, then [§10](#10-checking-silver-against-the-source) |
 | `FileNotFoundError` on the DuckDB path | `DUCKDB_DATABASE_LOCATION` unset or its directory missing | Set it in `.env` and create the directory |
 | Odd errors after a dependency change | Package versions drifted from the pins | `pip install -e ".[dagster,dev]"` (includes dbt-core and dbt-duckdb) |
@@ -154,13 +156,15 @@ every Silver model (`full_refresh=false`,
 [dbt_transformations.md §3.7](dbt_transformations.md#37-no-rebuild-from-bronze)).
 Repairs go through the backups:
 
-- **A wrong Silver table:** restore the `duckdb` (or `ducklake`) backup from before
-  the problem; its bookmark comes with it. The next Silver run processes the Bronze
-  files after it again (restore archived files first if they are needed).
+- **A wrong Silver table:** restore the backup from before the problem: `duckdb`,
+  and in DuckLake mode both `duckdb` (the catalog) and `ducklake` (the Parquet
+  files). The bookmark comes with it. The next Silver run processes the Bronze
+  files after it again (restore archived files first if they are needed). Then
+  build Gold, whose tables follow Silver only when they are rebuilt.
 - **Many unexpected `D` rows** mean a `_full` file that was not complete, for
   example a run that failed half way or used a limited start date. The next real
-  full extraction brings the keys back as `I`, so `_cv` and Gold are correct
-  again, but the false `D` rows stay in the history. To remove them: restore the
+  full extraction brings the keys back as `I`, so `_cv` and, after the next Gold
+  build, Gold are correct again, but the false `D` rows stay in the history. To remove them: restore the
   Silver backup from before that run, take `_full` out of the file name and run
   Silver again.
 - **"… Bronze file(s) are not newer than the processed file … but were never

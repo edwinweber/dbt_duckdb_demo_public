@@ -42,7 +42,7 @@ Extraction (dlt)          → NDJSON files on local disk or S3   (RAW_STORAGE_TA
 Bronze (dbt views)        → read_json_auto over the files
 Silver (dbt incremental)  → hash-based CDC, SCD Type 2, plus _cv views
                             in the .duckdb file or DuckLake    (SILVER_STORAGE_FORMAT)
-Gold (dbt views)          → star schema: dimensions and facts
+Gold (dbt tables)         → star schema: dimensions and facts, plus _cv views
 Delta export (optional)   → local / S3 / OneLake               (STORAGE_TARGET)
 ```
 
@@ -61,7 +61,7 @@ cleanup is a manual job.
 ├── dbt/                         dbt project
 │   ├── models/bronze/           views over the raw files (+ sources, utility views)
 │   ├── models/silver/           CDC tables + _cv views
-│   ├── models/gold/             star-schema views
+│   ├── models/gold/             star-schema tables + _cv views
 │   ├── models/data_engineering/ observability: Dagster run history (Dagster's SQLite files), Silver load history
 │   ├── macros/                  model factories, hash, Silver CDC and bookkeeping
 │   ├── seeds/                   Danish public holidays, source-system registry
@@ -137,7 +137,8 @@ A guided tour with examples is in [python_code_explained.md](python_code_explain
   OneLake path + storage options), `open_export_connection` (in Docker a quack
   client of `duckdb_server`; otherwise read-only DuckDB with the DuckLake catalog
   attached read-only in `ducklake` mode, S3 secret when needed),
-  `open_server_session` (quack with `CONNECT`, for DuckLake maintenance),
+  `open_server_session` (for DuckLake maintenance: quack with `CONNECT`; without
+  a quack server the DuckDB file and the catalog opened read-write),
   `silver_storage_is_ducklake`.
 - **primary_keys.py** — `key_columns`, `is_composite` and `stored_key_column`: the
   column Silver keys on is the key column itself, or `LKHS_primary_key_1_column` for a
@@ -267,9 +268,11 @@ Details, macros and the CDC logic: [dbt_transformations.md](dbt_transformations.
 - **Schemas:** `bronze`, `silver`, `gold`, `data_engineering` (DuckDB prefixes
   them: `main_silver`, …). In `ducklake` mode Silver is created in the
   `ducklake_catalog` database (`+database` in `dbt_project.yml`).
-- **Materializations:** Bronze, Gold and data_engineering are views (except the
-  tables `dagster_asset_materialization` and `dagster_step_failures_raw`);
-  Silver is incremental.
+- **Materializations:** Silver is incremental (plus `_cv` views). Gold dimensions
+  and facts are tables in the main `.duckdb` file, rebuilt on every Gold run;
+  only the Gold `_cv` models are views over them. Bronze and data_engineering are
+  views (except the tables `dagster_asset_materialization` and
+  `dagster_step_failures_raw`).
 - **Variables:** `bronze_columns_to_exclude_in_silver_hash`
   (`LKHS_date_inserted`, `LKHS_filename`), `hash_null_replacement` (`<NULL>`),
   `hash_delimiter` (`]##[`), `date_spine_start_date` (`1950-01-01`), and the
@@ -285,7 +288,8 @@ Details, macros and the CDC logic: [dbt_transformations.md](dbt_transformations.
   they live in the same database as the model (DuckDB forbids writing two
   databases in one transaction).
 - **Model counts:** 28 Bronze (18 + 7 entities, plus 3 utility views), 50
-  Silver, 19 Gold, 9 data_engineering; 2 seeds; 322 data tests.
+  Silver, 19 Gold (11 tables, 8 `_cv` views), 9 data_engineering; 2 seeds; 322
+  data tests.
 
 ### `LKHS_` columns
 
@@ -293,7 +297,7 @@ Details, macros and the CDC logic: [dbt_transformations.md](dbt_transformations.
 | --- | --- |
 | `LKHS_filename` | source file name |
 | `LKHS_source_system_code` | `DDD` or `RFAM` |
-| `LKHS_hash_value` | SHA-256 of the business columns |
+| `LKHS_hash_value` | SHA-256 of the business columns when the row was written; a record (also exported), not read by the change detection, which hashes Silver's latest version again ([dbt_transformations.md §3.1](dbt_transformations.md#31-shared-building-blocks)) |
 | `LKHS_date_valid_from` | SCD Type 2 validity start (file-name timestamp) |
 | `LKHS_cdc_operation` | `I`, `U` or `D` |
 | `LKHS_date_inserted` | dbt run start that wrote the row |
@@ -326,7 +330,11 @@ All twelve combinations, paths, example configurations and RustFS setup:
   (`docker/metabase-duckdb-init.sql`). Its schema browser does not list the
   DuckLake Silver tables; query them as
   `danish_democracy_data.ducklake_catalog.main_silver.<table>`. A tool that opens
-  the files itself needs the `ducklake` extension and an `ATTACH` of the catalog.
+  the files itself needs the `ducklake` extension and an `ATTACH` of the catalog
+  for Silver; the Gold tables and views are readable from the `.duckdb` file alone.
+- A query on DuckLake Silver opens every Parquet file of a table, so
+  `docker-compose.yml` raises the open-file limit (`nofile`) of `duckdb_server`
+  to 65,536.
 
 ### DuckLake maintenance and backup
 
@@ -536,4 +544,5 @@ What each test module covers and how CI runs: [testing.md](testing.md).
 - **Switch Silver storage:** set `SILVER_STORAGE_FORMAT`, then migrate or
   rebuild (see *Storage switches*).
 - **Modify Gold:** edit `dbt/models/gold/` directly; only the `_cv` views are
-  generated.
+  generated. A new model is a table by default (`dbt_project.yml`); the `_cv`
+  models set `materialized='view'`. Build Gold to apply the change.

@@ -32,7 +32,7 @@ ddd_python/
 dbt/
   models/bronze/                 ← 28 views: 25 read_json_auto views (generated) + 3 utility views
   models/silver/                 ← 50 models: 25 incremental CDC tables + 25 _cv views (generated)
-  models/gold/                   ← 19 views: 11 hand-written star-schema models + 8 generated _cv views
+  models/gold/                   ← 19 models: 11 hand-written star-schema tables + 8 generated _cv views
   macros/                        ← 18 Jinja macros (model factories, hash, Silver CDC and bookkeeping)
 tests/                           ← about 490 pytest tests across 35 modules
 ```
@@ -43,7 +43,7 @@ tests/                           ← about 490 pytest tests across 35 modules
 - `configuration_variables.py` is the single source of truth. Adding an entity = update this file + run `python -m ddd_python.ddd_dbt.generate_dbt_models`. Never hardcode entity names elsewhere.
 - Bronze = `read_json_auto` views only. Never materialise Bronze as tables.
 - Silver = incremental CDC tables + `_cv` current-version views. Use `LKHS_` prefix on all tracking columns.
-- Gold = views only. Never materialise Gold as tables.
+- Gold = dimensions and facts are tables (`+materialized: table` in `dbt_project.yml`); only the `_cv` models are views. Keep it that way.
 - `LKHS_` prefix: `LKHS_filename`, `LKHS_source_system_code`, `LKHS_hash_value`, `LKHS_date_valid_from`, `LKHS_cdc_operation`, `LKHS_date_inserted`.
 - Silver is the state: it is never rebuilt from Bronze (`full_refresh=false`); a run reads only the Bronze files newer than the bookmark.
 
